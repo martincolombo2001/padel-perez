@@ -15,6 +15,23 @@ cloudinary.config(
 app = Flask(__name__)
 app.secret_key = 'padelperez2026'
 
+@app.template_filter('precio_efectivo')
+def precio_efectivo(precio_str, descuento):
+    if descuento is None:
+        return None
+    try:
+        desc_int = int(descuento)
+    except (TypeError, ValueError):
+        return None
+    if desc_int <= 0:
+        return None
+    digitos = re.sub(r'\D', '', str(precio_str))
+    if not digitos:
+        return None
+    valor = int(digitos) * (1 - desc_int / 100)
+    valor = round(valor / 500) * 500
+    return f"${valor:,.0f}".replace(",", ".")
+
 def obtener_conexion():
     DATABASE_URL = os.environ.get("DATABASE_URL")
     if DATABASE_URL:
@@ -168,7 +185,7 @@ def liga_mixta():
 def pagina_tienda():
     conexion = obtener_conexion()
     cursor = conexion.cursor()
-    cursor.execute("SELECT id, categoria, genero, producto, talle, precio, imagen FROM tienda ORDER BY id DESC")
+    cursor.execute("SELECT id, categoria, genero, producto, talle, precio, imagen, COALESCE(descuento_efectivo, 0) FROM tienda ORDER BY id DESC")
     tienda_guardada = cursor.fetchall()
     conexion.close()
     return render_template('tienda.html', tienda=tienda_guardada)
@@ -256,6 +273,7 @@ def panel_admin():
             producto = request.form.get('producto', '')
             talle = request.form.get('talle', '')
             precio_prod = request.form.get('precio_prod', '')
+            descuento_efectivo = int(request.form.get('descuento_efectivo') or 0)
             foto = request.files.get('imagen')
             
             url_foto = 'https://res.cloudinary.com/demo/image/upload/v1312461204/sample.jpg'
@@ -263,8 +281,8 @@ def panel_admin():
                 respuesta = cloudinary.uploader.upload(foto)
                 url_foto = respuesta.get('secure_url')
                 
-            cursor.execute("INSERT INTO tienda (categoria, genero, producto, talle, precio, imagen) VALUES (%s, %s, %s, %s, %s, %s)",
-                (categoria, genero, producto, talle, precio_prod, url_foto))
+            cursor.execute("INSERT INTO tienda (categoria, genero, producto, talle, precio, imagen, descuento_efectivo) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (categoria, genero, producto, talle, precio_prod, url_foto, descuento_efectivo))
         
         elif accion == 'nuevo_equipo':
             cursor.execute("INSERT INTO equipos_liga (rama, categoria, j1_nombre, j1_apellido, j2_nombre, j2_apellido) VALUES (%s, %s, %s, %s, %s, %s)",
@@ -332,7 +350,7 @@ def panel_admin():
 
     cursor.execute("SELECT id, nombre, fecha, estado, campeones, subcampeones FROM torneos ORDER BY id DESC")
     torneos_guardados = cursor.fetchall()
-    cursor.execute("SELECT id, categoria, genero, producto, talle, precio, imagen FROM tienda ORDER BY id DESC")
+    cursor.execute("SELECT id, categoria, genero, producto, talle, precio, imagen, COALESCE(descuento_efectivo, 0) FROM tienda ORDER BY id DESC")
     tienda_guardada = cursor.fetchall()
     cursor.execute("SELECT id, rama, categoria, j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, pj FROM equipos_liga ORDER BY rama, categoria")
     equipos_guardados = cursor.fetchall()
@@ -459,13 +477,14 @@ def inicializar_base_datos():
         cursor = conexion.cursor()
         cursor.execute('''CREATE TABLE IF NOT EXISTS torneos (id SERIAL PRIMARY KEY, nombre VARCHAR(100), categorias VARCHAR(100), fecha VARCHAR(100), precio VARCHAR(100), premios VARCHAR(100), estado VARCHAR(20) DEFAULT 'Activo', campeones VARCHAR(100) DEFAULT '', subcampeones VARCHAR(100) DEFAULT '')''')
         cursor.execute('''CREATE TABLE IF NOT EXISTS rankings (id SERIAL PRIMARY KEY, nombre VARCHAR(50), apellido VARCHAR(50), rama VARCHAR(50), categoria VARCHAR(50), puntos INTEGER, motivo VARCHAR(150), fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
-        cursor.execute('''CREATE TABLE IF NOT EXISTS tienda (id SERIAL PRIMARY KEY, categoria VARCHAR(50), genero VARCHAR(50), producto VARCHAR(100), talle VARCHAR(50), precio VARCHAR(50), imagen VARCHAR(255))''')
+        cursor.execute('''CREATE TABLE IF NOT EXISTS tienda (id SERIAL PRIMARY KEY, categoria VARCHAR(50), genero VARCHAR(50), producto VARCHAR(100), talle VARCHAR(50), precio VARCHAR(50), imagen VARCHAR(255), descuento_efectivo INTEGER DEFAULT 0)''')
         cursor.execute('''CREATE TABLE IF NOT EXISTS equipos_liga (id SERIAL PRIMARY KEY, rama VARCHAR(50), categoria VARCHAR(50), j1_nombre VARCHAR(50), j1_apellido VARCHAR(50), j2_nombre VARCHAR(50), j2_apellido VARCHAR(50), puntos INTEGER DEFAULT 0, pj INTEGER DEFAULT 0)''')
         cursor.execute('''CREATE TABLE IF NOT EXISTS partidos_liga (id SERIAL PRIMARY KEY, rama VARCHAR(50), categoria VARCHAR(50), fase VARCHAR(50), equipo1_id INTEGER REFERENCES equipos_liga(id) ON DELETE CASCADE, equipo2_id INTEGER REFERENCES equipos_liga(id) ON DELETE CASCADE, resultado VARCHAR(100) DEFAULT 'Pendiente')''')
         cursor.execute('''CREATE TABLE IF NOT EXISTS sponsors (id SERIAL PRIMARY KEY, nombre VARCHAR(100), imagen VARCHAR(255))''')
         cursor.execute("ALTER TABLE partidos_liga ADD COLUMN IF NOT EXISTS e1_historico VARCHAR(150);")
         cursor.execute("ALTER TABLE partidos_liga ADD COLUMN IF NOT EXISTS e2_historico VARCHAR(150);")
         cursor.execute("ALTER TABLE equipos_liga ADD COLUMN IF NOT EXISTS nota_reemplazo VARCHAR(150);")
+        cursor.execute("ALTER TABLE tienda ADD COLUMN IF NOT EXISTS descuento_efectivo INTEGER DEFAULT 0;")
         conexion.commit()
         conexion.close()
     except Exception as e:
@@ -530,6 +549,7 @@ def editar_producto():
     producto = request.form.get('producto')
     talle = request.form.get('talle')
     precio_prod = request.form.get('precio_prod')
+    descuento_efectivo = int(request.form.get('descuento_efectivo') or 0)
     foto = request.files.get('imagen')
     
     conexion = obtener_conexion()
@@ -539,11 +559,11 @@ def editar_producto():
         import cloudinary.uploader
         respuesta = cloudinary.uploader.upload(foto)
         url_foto = respuesta.get('secure_url')
-        cursor.execute("UPDATE tienda SET producto = %s, talle = %s, precio = %s, imagen = %s WHERE id = %s",
-            (producto, talle, precio_prod, url_foto, id_producto))
+        cursor.execute("UPDATE tienda SET producto = %s, talle = %s, precio = %s, imagen = %s, descuento_efectivo = %s WHERE id = %s",
+            (producto, talle, precio_prod, url_foto, descuento_efectivo, id_producto))
     else:
-        cursor.execute("UPDATE tienda SET producto = %s, talle = %s, precio = %s WHERE id = %s",
-            (producto, talle, precio_prod, id_producto))
+        cursor.execute("UPDATE tienda SET producto = %s, talle = %s, precio = %s, descuento_efectivo = %s WHERE id = %s",
+            (producto, talle, precio_prod, descuento_efectivo, id_producto))
         
     conexion.commit()
     conexion.close()

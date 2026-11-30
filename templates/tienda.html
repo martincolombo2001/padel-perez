@@ -40,6 +40,9 @@
         .producto-nombre { font-size: 18px; color: #000932; margin: 0 0 10px 0; font-weight: bold; }
         .producto-talle { font-size: 14px; color: #555; margin-bottom: 15px; }
         .producto-precio { font-size: 22px; color: #93b625; font-weight: bold; margin-bottom: 20px; }
+        .producto-precio-lista { font-size: 14px; color: #777; margin-bottom: 4px; }
+        .producto-precio-efectivo { font-size: 24px; color: #000932; font-weight: bold; margin-bottom: 6px; }
+        .badge-efectivo { display: inline-block; background-color: #000932; color: #93b625; font-size: 12px; font-weight: bold; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 18px; }
         
         .btn-comprar { background-color: #25D366; color: white; text-decoration: none; padding: 12px; border-radius: 6px; font-weight: bold; margin-top: auto; display: inline-block; transition: background 0.3s; }
         .btn-comprar:hover { background-color: #1ebe5d; }
@@ -85,7 +88,14 @@
                         <div class="producto-info">
                             <span class="producto-categoria">Equipamiento</span>
                             <h3 class="producto-nombre">{{ prod[3] }}</h3>
-                            <div class="producto-precio">{{ prod[5] }}</div>
+                            {% set precio_efvo = prod[5]|precio_efectivo(prod[7]) %}
+                            {% if prod[7] > 0 and precio_efvo %}
+                                <div class="producto-precio-lista">Lista: {{ prod[5] }}</div>
+                                <div class="producto-precio-efectivo">{{ precio_efvo }}</div>
+                                <div><span class="badge-efectivo">{{ prod[7] }}% OFF en efectivo</span></div>
+                            {% else %}
+                                <div class="producto-precio">{{ prod[5] }}</div>
+                            {% endif %}
                             <a href="https://wa.me/5493412852271?text=Hola,%20me%20interesa%20el%20producto:%20{{ prod[3] }}" class="btn-comprar" target="_blank">Consultar Disponibilidad</a>
                         </div>
                     </div>
@@ -119,7 +129,14 @@
                             <span class="producto-categoria">{% if prod[2] == 'No aplica' %}Unisex{% else %}{{ prod[2] }}{% endif %}</span>
                             <h3 class="producto-nombre">{{ prod[3] }}</h3>
                             <div class="producto-talle">Talle: <strong>{{ prod[4] }}</strong></div>
-                            <div class="producto-precio">{{ prod[5] }}</div>
+                            {% set precio_efvo = prod[5]|precio_efectivo(prod[7]) %}
+                            {% if prod[7] > 0 and precio_efvo %}
+                                <div class="producto-precio-lista">Lista: {{ prod[5] }}</div>
+                                <div class="producto-precio-efectivo">{{ precio_efvo }}</div>
+                                <div><span class="badge-efectivo">{{ prod[7] }}% OFF en efectivo</span></div>
+                            {% else %}
+                                <div class="producto-precio">{{ prod[5] }}</div>
+                            {% endif %}
                             <a href="https://wa.me/5493412852271?text=Hola,%20me%20interesa%20la%20prenda:%20{{ prod[3] }}%20(Talle:%20{{ prod[4] }})" class="btn-comprar" target="_blank">Consultar Disponibilidad</a>
                         </div>
                     </div>

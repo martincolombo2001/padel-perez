@@ -181,6 +181,8 @@
                 <input type="text" name="talle" required>
                 <label>Precio:</label>
                 <input type="text" name="precio_prod" required>
+                <label>Descuento en efectivo (%):</label>
+                <input type="number" name="descuento_efectivo" min="0" max="100" value="0" placeholder="Ej: 10 (0 = sin descuento)">
                 <label>Foto:</label>
                 <input type="file" name="imagen" accept="image/*" required style="border: none; padding: 0;">
                 <button type="submit" style="margin-top: 10px;">Publicar Producto</button>
@@ -191,7 +193,7 @@
                     {% for prod in tienda %}
                     <li style="display: flex; flex-direction: column; align-items: stretch;">
                         <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-                            <span>{{ prod[3] }} ({{ prod[4] }}) - {{ prod[5] }}</span>
+                            <span>{{ prod[3] }} ({{ prod[4] }}) - {{ prod[5] }}{% if prod[7] > 0 %} <small style="color: #93b625; font-weight: bold;">(-{{ prod[7] }}% efvo)</small>{% endif %}</span>
                             <div style="display: flex; align-items: center;">
                                 <button type="button" class="btn-editar" onclick="document.getElementById('edit-prod-{{ prod[0] }}').style.display='block'">Editar</button>
                                 <a href="/eliminar_producto/{{ prod[0] }}" class="btn-borrar">X</a>
@@ -205,6 +207,8 @@
                             <input type="text" name="talle" value="{{ prod[4] }}" required style="margin: 4px 0 10px; padding: 8px;">
                             <label style="font-size: 12px;">Precio:</label>
                             <input type="text" name="precio_prod" value="{{ prod[5] }}" required style="margin: 4px 0 10px; padding: 8px;">
+                            <label style="font-size: 12px;">Descuento en efectivo (%):</label>
+                            <input type="number" name="descuento_efectivo" min="0" max="100" value="{{ prod[7] }}" placeholder="Ej: 10 (0 = sin descuento)" style="margin: 4px 0 10px; padding: 8px;">
                             <label style="font-size: 12px;">Cambiar Foto:</label>
                             <input type="file" name="imagen" accept="image/*" style="margin: 4px 0 10px; padding: 0; border: none;">
                             <div style="display: flex; gap: 10px; margin-top: 10px;">
