@@ -47,57 +47,66 @@ def pagina_ligas():
     # LIGAS lee de los torneos en curso (equipos_liga)
     conexion = obtener_conexion()
     cursor = conexion.cursor()
-    
-    # 1. Ranking Caballeros
+
     cursor.execute("""
-        SELECT j1_nombre, j1_apellido, puntos, categoria, rama FROM equipos_liga WHERE rama = 'Caballeros'
-        UNION ALL
-        SELECT j2_nombre, j2_apellido, puntos, categoria, rama FROM equipos_liga WHERE rama = 'Caballeros'
-        UNION ALL
-        SELECT j1_nombre, j1_apellido, puntos, categoria, rama FROM equipos_liga WHERE rama = 'Mixta'
+        SELECT j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, categoria, rama
+        FROM equipos_liga
     """)
-    datos_cab = cursor.fetchall()
-    
+    equipos = cursor.fetchall()
+
     ranking_c = {}
-    for nombre, apellido, puntos, categoria, rama in datos_cab:
-        if not nombre: continue
-        cat_real = categoria
-        ap_limpio = apellido
-        if rama == 'Mixta' and '(' in apellido and ')' in apellido:
-            match = re.search(r'\((.*?)\)', apellido)
+    ranking_d = {}
+
+    for j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, categoria, rama in equipos:
+        if rama == 'Mixta':
+            jugadores = [
+                (j1_nombre, j1_apellido, 'Caballeros'),
+                (j2_nombre, j2_apellido, 'Damas'),
+            ]
+        else:
+            jugadores = [
+                (j1_nombre, j1_apellido, rama),
+                (j2_nombre, j2_apellido, rama),
+            ]
+
+        for nombre, apellido, rama_por_defecto in jugadores:
+            if not nombre or not nombre.strip():
+                continue
+
+            rama_real = rama_por_defecto
+            cat_real = categoria
+            apellido_str = apellido or ''
+            ap_limpio = apellido_str.strip()
+
+            match = re.search(r'\((.*?)\)', apellido_str)
             if match:
-                cat_real = match.group(1).strip()
-                ap_limpio = re.sub(r'\s*\(.*?\)\s*', '', apellido).strip()
-        clave = (nombre, ap_limpio, cat_real)
-        ranking_c[clave] = ranking_c.get(clave, 0) + puntos
-        
-    ranking_caballeros = [ (k[0], k[1], v, k[2]) for k, v in ranking_c.items() ]
+                contenido = match.group(1).strip()
+                ap_limpio = re.sub(r'\s*\(.*?\)\s*', '', apellido_str).strip()
+
+                match_damas = re.match(r'^damas(?:\s+(.*))?$', contenido, re.IGNORECASE)
+                match_caballeros = re.match(r'^caballeros(?:\s+(.*))?$', contenido, re.IGNORECASE)
+
+                if match_damas:
+                    rama_real = 'Damas'
+                    if match_damas.group(1) and match_damas.group(1).strip():
+                        cat_real = match_damas.group(1).strip()
+                elif match_caballeros:
+                    rama_real = 'Caballeros'
+                    if match_caballeros.group(1) and match_caballeros.group(1).strip():
+                        cat_real = match_caballeros.group(1).strip()
+                elif contenido:
+                    cat_real = contenido
+
+            clave = (nombre.strip(), ap_limpio, cat_real)
+            if rama_real == 'Caballeros':
+                ranking_c[clave] = ranking_c.get(clave, 0) + puntos
+            elif rama_real == 'Damas':
+                ranking_d[clave] = ranking_d.get(clave, 0) + puntos
+
+    ranking_caballeros = [(k[0], k[1], v, k[2]) for k, v in ranking_c.items()]
     ranking_caballeros.sort(key=lambda x: (x[3], -x[2]))
 
-    # 2. Ranking Damas
-    cursor.execute("""
-        SELECT j1_nombre, j1_apellido, puntos, categoria, rama FROM equipos_liga WHERE rama = 'Damas'
-        UNION ALL
-        SELECT j2_nombre, j2_apellido, puntos, categoria, rama FROM equipos_liga WHERE rama = 'Damas'
-        UNION ALL
-        SELECT j2_nombre, j2_apellido, puntos, categoria, rama FROM equipos_liga WHERE rama = 'Mixta'
-    """)
-    datos_dam = cursor.fetchall()
-    
-    ranking_d = {}
-    for nombre, apellido, puntos, categoria, rama in datos_dam:
-        if not nombre: continue
-        cat_real = categoria
-        ap_limpio = apellido
-        if rama == 'Mixta' and '(' in apellido and ')' in apellido:
-            match = re.search(r'\((.*?)\)', apellido)
-            if match:
-                cat_real = match.group(1).strip()
-                ap_limpio = re.sub(r'\s*\(.*?\)\s*', '', apellido).strip()
-        clave = (nombre, ap_limpio, cat_real)
-        ranking_d[clave] = ranking_d.get(clave, 0) + puntos
-        
-    ranking_damas = [ (k[0], k[1], v, k[2]) for k, v in ranking_d.items() ]
+    ranking_damas = [(k[0], k[1], v, k[2]) for k, v in ranking_d.items()]
     ranking_damas.sort(key=lambda x: (x[3], -x[2]))
 
     conexion.close()
