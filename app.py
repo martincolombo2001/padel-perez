@@ -139,13 +139,13 @@ def pagina_rankings():
 def liga_mixta():
     conexion = obtener_conexion()
     cursor = conexion.cursor()
-    cursor.execute("SELECT categoria, j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, pj FROM equipos_liga WHERE rama = 'Mixta' ORDER BY categoria, puntos DESC")
+    cursor.execute("SELECT categoria, j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, pj, nota_reemplazo FROM equipos_liga WHERE rama = 'Mixta' ORDER BY categoria, puntos DESC")
     equipos_guardados = cursor.fetchall()
     cursor.execute("""
         SELECT p.categoria, p.fase, 
                e1.j1_nombre, e1.j1_apellido, e1.j2_nombre, e1.j2_apellido,
                e2.j1_nombre, e2.j1_apellido, e2.j2_nombre, e2.j2_apellido,
-               p.resultado 
+               p.resultado, p.e1_historico, p.e2_historico 
         FROM partidos_liga p
         JOIN equipos_liga e1 ON p.equipo1_id = e1.id
         JOIN equipos_liga e2 ON p.equipo2_id = e2.id
@@ -172,13 +172,13 @@ def pagina_reglamento():
 def liga_caballeros():
     conexion = obtener_conexion()
     cursor = conexion.cursor()
-    cursor.execute("SELECT categoria, j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, pj FROM equipos_liga WHERE rama = 'Caballeros' ORDER BY categoria, puntos DESC")
+    cursor.execute("SELECT categoria, j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, pj, nota_reemplazo FROM equipos_liga WHERE rama = 'Caballeros' ORDER BY categoria, puntos DESC")
     equipos_guardados = cursor.fetchall()
     cursor.execute("""
         SELECT p.categoria, p.fase, 
                e1.j1_nombre, e1.j1_apellido, e1.j2_nombre, e1.j2_apellido,
                e2.j1_nombre, e2.j1_apellido, e2.j2_nombre, e2.j2_apellido,
-               p.resultado 
+               p.resultado, p.e1_historico, p.e2_historico 
         FROM partidos_liga p
         JOIN equipos_liga e1 ON p.equipo1_id = e1.id
         JOIN equipos_liga e2 ON p.equipo2_id = e2.id
@@ -192,13 +192,13 @@ def liga_caballeros():
 def liga_damas():
     conexion = obtener_conexion()
     cursor = conexion.cursor()
-    cursor.execute("SELECT categoria, j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, pj FROM equipos_liga WHERE rama = 'Damas' ORDER BY categoria, puntos DESC")
+    cursor.execute("SELECT categoria, j1_nombre, j1_apellido, j2_nombre, j2_apellido, puntos, pj, nota_reemplazo FROM equipos_liga WHERE rama = 'Damas' ORDER BY categoria, puntos DESC")
     equipos_guardados = cursor.fetchall()
     cursor.execute("""
         SELECT p.categoria, p.fase, 
                e1.j1_nombre, e1.j1_apellido, e1.j2_nombre, e1.j2_apellido,
                e2.j1_nombre, e2.j1_apellido, e2.j2_nombre, e2.j2_apellido,
-               p.resultado 
+               p.resultado, p.e1_historico, p.e2_historico 
         FROM partidos_liga p
         JOIN equipos_liga e1 ON p.equipo1_id = e1.id
         JOIN equipos_liga e2 ON p.equipo2_id = e2.id
@@ -454,10 +454,63 @@ def inicializar_base_datos():
         cursor.execute('''CREATE TABLE IF NOT EXISTS equipos_liga (id SERIAL PRIMARY KEY, rama VARCHAR(50), categoria VARCHAR(50), j1_nombre VARCHAR(50), j1_apellido VARCHAR(50), j2_nombre VARCHAR(50), j2_apellido VARCHAR(50), puntos INTEGER DEFAULT 0, pj INTEGER DEFAULT 0)''')
         cursor.execute('''CREATE TABLE IF NOT EXISTS partidos_liga (id SERIAL PRIMARY KEY, rama VARCHAR(50), categoria VARCHAR(50), fase VARCHAR(50), equipo1_id INTEGER REFERENCES equipos_liga(id) ON DELETE CASCADE, equipo2_id INTEGER REFERENCES equipos_liga(id) ON DELETE CASCADE, resultado VARCHAR(100) DEFAULT 'Pendiente')''')
         cursor.execute('''CREATE TABLE IF NOT EXISTS sponsors (id SERIAL PRIMARY KEY, nombre VARCHAR(100), imagen VARCHAR(255))''')
+        cursor.execute("ALTER TABLE partidos_liga ADD COLUMN IF NOT EXISTS e1_historico VARCHAR(150);")
+        cursor.execute("ALTER TABLE partidos_liga ADD COLUMN IF NOT EXISTS e2_historico VARCHAR(150);")
+        cursor.execute("ALTER TABLE equipos_liga ADD COLUMN IF NOT EXISTS nota_reemplazo VARCHAR(150);")
         conexion.commit()
         conexion.close()
     except Exception as e:
         print("Aviso de conexión a base de datos:", e)
+
+@app.route('/editar_equipo', methods=['POST'])
+def editar_equipo():
+    if not session.get('admin_logueado'):
+        return redirect(url_for('login'))
+
+    id_equipo = request.form.get('id_equipo')
+    j1_nombre = request.form.get('j1_nombre', '')
+    j1_apellido = request.form.get('j1_apellido', '')
+    j2_nombre = request.form.get('j2_nombre', '')
+    j2_apellido = request.form.get('j2_apellido', '')
+    es_reemplazo = request.form.get('es_reemplazo')
+
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+
+    if es_reemplazo:
+        cursor.execute(
+            "SELECT j1_nombre, j1_apellido, j2_nombre, j2_apellido FROM equipos_liga WHERE id = %s",
+            (id_equipo,)
+        )
+        anterior = cursor.fetchone()
+        if anterior:
+            v_j1_nom = anterior[0] or ''
+            v_j1_ap = anterior[1] or ''
+            v_j2_nom = anterior[2] or ''
+            v_j2_ap = anterior[3] or ''
+            nombres_anteriores = f"{v_j1_nom} {v_j1_ap} / {v_j2_nom} {v_j2_ap}"
+            cursor.execute(
+                "UPDATE partidos_liga SET e1_historico = %s WHERE equipo1_id = %s AND resultado != 'Pendiente' AND e1_historico IS NULL",
+                (nombres_anteriores, id_equipo)
+            )
+            cursor.execute(
+                "UPDATE partidos_liga SET e2_historico = %s WHERE equipo2_id = %s AND resultado != 'Pendiente' AND e2_historico IS NULL",
+                (nombres_anteriores, id_equipo)
+            )
+            nota = f"En reemplazo de {v_j1_ap.upper()} / {v_j2_ap.upper()}"
+            cursor.execute(
+                "UPDATE equipos_liga SET nota_reemplazo = %s WHERE id = %s",
+                (nota, id_equipo)
+            )
+
+    cursor.execute(
+        "UPDATE equipos_liga SET j1_nombre = %s, j1_apellido = %s, j2_nombre = %s, j2_apellido = %s WHERE id = %s",
+        (j1_nombre, j1_apellido, j2_nombre, j2_apellido, id_equipo)
+    )
+
+    conexion.commit()
+    conexion.close()
+    return redirect(url_for('panel_admin'))
 
 @app.route('/editar_producto', methods=['POST'])
 def editar_producto():
