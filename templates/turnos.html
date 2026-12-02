@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Turnos Disponibles - Padel Pérez</title>
+    <meta name="description" content="Consultá en tiempo real la disponibilidad de canchas en Padel Pérez y reservá tu turno por WhatsApp.">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #f5f6f8;
+            color: #1f2937;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        nav {
+            background-color: #000932;
+            padding: 14px 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0, 9, 50, 0.2);
+        }
+
+        .logo {
+            color: white;
+            font-size: 20px;
+            font-weight: bold;
+            text-decoration: none;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+        }
+
+        .logo img {
+            height: 32px;
+            margin-right: 10px;
+        }
+
+        .logo span {
+            color: #93b625;
+        }
+
+        .btn-volver-nav {
+            color: white;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: bold;
+            text-transform: uppercase;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            padding: 7px 14px;
+            border-radius: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-volver-nav:hover {
+            background-color: #93b625;
+            border-color: #93b625;
+            color: #000932;
+        }
+
+        .contenedor {
+            max-width: 1120px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 28px 16px 48px;
+            flex: 1;
+        }
+
+        .encabezado {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        .encabezado h1 {
+            color: #000932;
+            font-size: 30px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .encabezado p {
+            color: #4b5563;
+            font-size: 15px;
+        }
+
+        .tabs-semanas {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        .tab-semana {
+            background-color: white;
+            color: #000932;
+            border: 2px solid #000932;
+            padding: 12px 22px;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            min-width: 210px;
+            text-align: center;
+        }
+
+        .tab-semana:hover {
+            background-color: #eef1f7;
+            transform: translateY(-1px);
+        }
+
+        .tab-semana.activa {
+            background-color: #000932;
+            color: white;
+            border-color: #000932;
+            box-shadow: 0 6px 16px rgba(0, 9, 50, 0.18);
+            position: relative;
+        }
+
+        .tab-semana.activa::after {
+            content: '';
+            display: block;
+            width: 48px;
+            height: 3px;
+            background-color: #93b625;
+            margin: 6px auto 0;
+            border-radius: 2px;
+        }
+
+        .panel-semana {
+            display: none;
+        }
+
+        .panel-semana.activa {
+            display: block;
+        }
+
+        .tarjeta-grilla {
+            background-color: white;
+            border-radius: 14px;
+            box-shadow: 0 6px 24px rgba(0, 9, 50, 0.08);
+            overflow: hidden;
+        }
+
+        .cabecera-semana {
+            background-color: #000932;
+            color: white;
+            padding: 16px 20px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 3px solid #93b625;
+        }
+
+        .titulo-semana {
+            font-size: 17px;
+            font-weight: bold;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            color: white;
+        }
+
+        .leyenda {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            font-size: 12px;
+            color: #d1d5db;
+        }
+
+        .leyenda-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .punto {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .punto-2 { background-color: #93b625; }
+        .punto-1 { background-color: #f59e0b; }
+        .punto-0 { background-color: #9ca3af; }
+
+        .hint-scroll {
+            display: none;
+            background-color: #eef4dc;
+            color: #000932;
+            text-align: center;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 7px 12px;
+            border-bottom: 1px solid #dbe7b7;
+        }
+
+        .tabla-scroll {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        table.grilla-turnos {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 760px;
+        }
+
+        table.grilla-turnos thead th {
+            background-color: #f0f3f8;
+            color: #000932;
+            padding: 13px 10px;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            text-align: center;
+            border-bottom: 2px solid #dde3ee;
+            white-space: nowrap;
+        }
+
+        table.grilla-turnos thead th.col-horario {
+            text-align: left;
+            padding-left: 16px;
+            position: sticky;
+            left: 0;
+            z-index: 3;
+            background-color: #e6ebf4;
+            min-width: 130px;
+            box-shadow: 2px 0 6px rgba(0, 9, 50, 0.06);
+        }
+
+        table.grilla-turnos tbody td {
+            padding: 10px 8px;
+            text-align: center;
+            border-bottom: 1px solid #eef0f4;
+            vertical-align: middle;
+        }
+
+        table.grilla-turnos tbody tr:nth-child(even) td {
+            background-color: #fafbfc;
+        }
+
+        table.grilla-turnos tbody td.celda-horario {
+            text-align: left;
+            padding-left: 16px;
+            font-weight: bold;
+            font-size: 13px;
+            color: #000932;
+            white-space: nowrap;
+            position: sticky;
+            left: 0;
+            z-index: 2;
+            background-color: white;
+            box-shadow: 2px 0 6px rgba(0, 9, 50, 0.05);
+        }
+
+        table.grilla-turnos tbody tr:nth-child(even) td.celda-horario {
+            background-color: #f7f8fa;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 86px;
+            padding: 7px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+        }
+
+        .badge-2 {
+            background-color: #93b625;
+            color: #000932;
+            box-shadow: 0 2px 6px rgba(147, 182, 37, 0.28);
+        }
+
+        .badge-2:hover {
+            transform: translateY(-1px);
+            filter: brightness(0.95);
+            box-shadow: 0 4px 10px rgba(147, 182, 37, 0.4);
+        }
+
+        .badge-1 {
+            background-color: #fbbf24;
+            color: #000932;
+            box-shadow: 0 2px 6px rgba(245, 158, 11, 0.25);
+        }
+
+        .badge-1:hover {
+            transform: translateY(-1px);
+            background-color: #f59e0b;
+            box-shadow: 0 4px 10px rgba(245, 158, 11, 0.38);
+        }
+
+        .badge-0 {
+            background-color: #e5e7eb;
+            color: #7b8494;
+            cursor: default;
+            user-select: none;
+            font-weight: 600;
+        }
+
+        .nota-pie {
+            text-align: center;
+            margin-top: 18px;
+            font-size: 13px;
+            color: #6b7280;
+        }
+
+        .caja-mensaje {
+            background-color: white;
+            max-width: 560px;
+            margin: 20px auto;
+            padding: 36px 24px;
+            border-radius: 14px;
+            text-align: center;
+            box-shadow: 0 6px 24px rgba(0, 9, 50, 0.08);
+            border-top: 4px solid #93b625;
+        }
+
+        .caja-mensaje h2 {
+            color: #000932;
+            font-size: 22px;
+            margin-bottom: 12px;
+        }
+
+        .caja-mensaje p {
+            color: #4b5563;
+            font-size: 15px;
+            line-height: 1.5;
+            margin-bottom: 24px;
+        }
+
+        .btn-whatsapp {
+            display: inline-block;
+            background-color: #93b625;
+            color: #000932;
+            padding: 12px 26px;
+            border-radius: 8px;
+            font-weight: bold;
+            text-decoration: none;
+            text-transform: uppercase;
+            font-size: 14px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-whatsapp:hover {
+            background-color: #000932;
+            color: white;
+        }
+
+        .footer-creditos {
+            background-color: #00051a;
+            color: #aaa;
+            text-align: center;
+            padding: 12px;
+            font-size: 13px;
+        }
+
+        @media (max-width: 768px) {
+            nav {
+                padding: 12px 16px;
+            }
+
+            .logo {
+                font-size: 18px;
+            }
+
+            .logo img {
+                height: 28px;
+            }
+
+            .btn-volver-nav {
+                font-size: 11px;
+                padding: 6px 10px;
+            }
+
+            .encabezado h1 {
+                font-size: 23px;
+            }
+
+            .encabezado p {
+                font-size: 14px;
+            }
+
+            .tab-semana {
+                flex: 1 1 140px;
+                min-width: 140px;
+                padding: 10px 14px;
+                font-size: 14px;
+            }
+
+            .cabecera-semana {
+                padding: 14px 16px;
+            }
+
+            .titulo-semana {
+                font-size: 15px;
+            }
+
+            .hint-scroll {
+                display: block;
+            }
+
+            table.grilla-turnos thead th.col-horario,
+            table.grilla-turnos tbody td.celda-horario {
+                min-width: 112px;
+                padding-left: 12px;
+                font-size: 12px;
+            }
+
+            .badge {
+                min-width: 78px;
+                padding: 6px 10px;
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <a href="/" class="logo">
+            <img src="https://res.cloudinary.com/mq4nofbd/image/upload/v1740004551/logo.png" alt="Logo Padel Pérez">
+            PADEL<span>PÉREZ</span>
+        </a>
+        <a href="/" class="btn-volver-nav">← Volver al Inicio</a>
+    </nav>
+
+    <main class="contenedor">
+        <div class="encabezado">
+            <h1>Turnos Disponibles</h1>
+            <p>Tocá cualquier horario libre para reservar tu cancha directo por WhatsApp.</p>
+        </div>
+
+        {% if error_turnos %}
+            <div class="caja-mensaje">
+                <h2>Disponibilidad temporalmente no disponible</h2>
+                <p>{{ error_turnos }}</p>
+                <a href="https://wa.me/{{ whatsapp_club }}?text=Hola!%20Quisiera%20consultar%20horarios%20disponibles%20para%20reservar%20una%20cancha." target="_blank" rel="noopener" class="btn-whatsapp">
+                    Consultar por WhatsApp
+                </a>
+            </div>
+        {% elif semanas %}
+            {% if semanas|length > 1 %}
+                <div class="tabs-semanas" role="tablist" aria-label="Seleccionar semana">
+                    {% for semana in semanas %}
+                        <button
+                            type="button"
+                            class="tab-semana {% if loop.first %}activa{% endif %}"
+                            role="tab"
+                            aria-selected="{{ 'true' if loop.first else 'false' }}"
+                            aria-controls="panel-{{ semana.id }}"
+                            onclick="cambiarSemana('{{ semana.id }}', this)"
+                        >
+                            {{ semana.etiqueta }}
+                        </button>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% for semana in semanas %}
+                <section id="panel-{{ semana.id }}" class="panel-semana {% if loop.first %}activa{% endif %}" role="tabpanel">
+                    <div class="tarjeta-grilla">
+                        <div class="cabecera-semana">
+                            <div class="titulo-semana">{{ semana.titulo }}</div>
+                            <div class="leyenda">
+                                <span class="leyenda-item"><span class="punto punto-2"></span> 2 libres</span>
+                                <span class="leyenda-item"><span class="punto punto-1"></span> 1 libre</span>
+                                <span class="leyenda-item"><span class="punto punto-0"></span> Completo</span>
+                            </div>
+                        </div>
+
+                        <div class="hint-scroll">← Deslizá hacia los costados para ver todos los días →</div>
+
+                        <div class="tabla-scroll">
+                            <table class="grilla-turnos">
+                                <thead>
+                                    <tr>
+                                        <th class="col-horario">Horario</th>
+                                        {% for dia in semana.dias %}
+                                            <th>{{ dia.etiqueta }}</th>
+                                        {% endfor %}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for franja in semana.franjas %}
+                                        <tr>
+                                            <td class="celda-horario">{{ franja.horario }}</td>
+                                            {% for celda in franja.celdas %}
+                                                <td>
+                                                    {% if celda.libres == 2 %}
+                                                        <a href="{{ celda.wa_url }}" target="_blank" rel="noopener" class="badge badge-2">2 libres</a>
+                                                    {% elif celda.libres == 1 %}
+                                                        <a href="{{ celda.wa_url }}" target="_blank" rel="noopener" class="badge badge-1">1 libre</a>
+                                                    {% else %}
+                                                        <span class="badge badge-0">Completo</span>
+                                                    {% endif %}
+                                                </td>
+                                            {% endfor %}
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            {% endfor %}
+
+            <p class="nota-pie">La disponibilidad se actualiza periódicamente. La reserva queda confirmada al coordinar por WhatsApp.</p>
+        {% endif %}
+    </main>
+
+    <div class="footer-creditos">
+        <p>&copy; 2026 Padel Pérez. Todos los derechos reservados.</p>
+    </div>
+
+    <script>
+        function cambiarSemana(semanaId, botonActivo) {
+            document.querySelectorAll('.panel-semana').forEach(function (panel) {
+                panel.classList.remove('activa');
+            });
+            document.querySelectorAll('.tab-semana').forEach(function (btn) {
+                btn.classList.remove('activa');
+                btn.setAttribute('aria-selected', 'false');
+            });
+
+            var panel = document.getElementById('panel-' + semanaId);
+            if (panel) {
+                panel.classList.add('activa');
+            }
+            if (botonActivo) {
+                botonActivo.classList.add('activa');
+                botonActivo.setAttribute('aria-selected', 'true');
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,5 +1,11 @@
+import csv
+import io
 import os
 import re
+import time
+import unicodedata
+import urllib.parse
+import urllib.request
 from flask import Flask, render_template, request, redirect, url_for, session
 from werkzeug.utils import secure_filename
 import psycopg2
@@ -14,6 +20,292 @@ cloudinary.config(
 
 app = Flask(__name__)
 app.secret_key = 'padelperez2026'
+
+WHATSAPP_CLUB = "5493412852271"
+CACHE_TURNOS_TTL = 120
+_cache_turnos = {
+    "timestamp": 0.0,
+    "url": None,
+    "semanas": None,
+}
+
+_DIAS_CANONICOS = (
+    ("lunes", "Lunes"),
+    ("martes", "Martes"),
+    ("miercoles", "Miércoles"),
+    ("jueves", "Jueves"),
+    ("viernes", "Viernes"),
+    ("sabado", "Sábado"),
+    ("domingo", "Domingo"),
+)
+
+_PALABRAS_CELDA_LIBRE = ("cancelada", "cancelado", "libre", "disponible")
+_RE_HORARIO_CON_MINUTOS = re.compile(r'(?:^|\D)([01]?\d|2[0-4])\s*[:.]\s*[0-5]\d(?:\D|$)')
+_RE_HORARIO_RANGO = re.compile(
+    r'(?:^|\D)([01]?\d|2[0-4])\s*(?:hs?|h)?\s*(?:a|-|–)\s*([01]?\d|2[0-4])(?:\D|$)',
+    re.IGNORECASE,
+)
+_RE_FECHA_SOLA = re.compile(r'^\d{1,2}/\d{1,2}(?:/\d{2,4})?$')
+
+
+def _normalizar_texto(texto):
+    sin_acentos = "".join(
+        ch for ch in unicodedata.normalize("NFD", str(texto or ""))
+        if unicodedata.category(ch) != "Mn"
+    )
+    return sin_acentos.strip().lower()
+
+
+def _es_celda_libre(valor):
+    texto = (valor or "").strip().lower()
+    if not texto:
+        return True
+    return any(palabra in texto for palabra in _PALABRAS_CELDA_LIBRE)
+
+
+def _es_horario_valido(texto):
+    t = (texto or "").strip()
+    if not t or "/" in t:
+        return False
+    return bool(_RE_HORARIO_CON_MINUTOS.search(t) or _RE_HORARIO_RANGO.search(t))
+
+
+def _contiene_semana(fila):
+    return any(re.search(r'\bsemana\b', _normalizar_texto(c)) for c in fila if c and c.strip())
+
+
+def _extraer_titulo_semana(fila):
+    partes = [c.strip() for c in fila if c and c.strip()]
+    return " ".join(partes) if partes else "Semana"
+
+
+def _detectar_encabezado_dias(fila):
+    dias = []
+    vistos = set()
+    for idx, celda in enumerate(fila):
+        norm = _normalizar_texto(celda)
+        if not norm:
+            continue
+        for clave, nombre_canonico in _DIAS_CANONICOS:
+            if re.search(rf'\b{clave}\b', norm):
+                if clave not in vistos:
+                    vistos.add(clave)
+                    match_fecha = re.search(r'\b(\d{1,2}/\d{1,2}(?:/\d{2,4})?)\b', str(celda))
+                    if match_fecha:
+                        etiqueta = f"{nombre_canonico} {match_fecha.group(1)}"
+                    else:
+                        resto = re.sub(rf'\b{clave}\b', '', norm, count=1)
+                        match_num = re.search(r'\b(\d{1,2})\b', resto)
+                        etiqueta = f"{nombre_canonico} {match_num.group(1)}" if match_num else nombre_canonico
+                    dias.append((idx, nombre_canonico, etiqueta))
+                break
+    return dias if len(dias) >= 2 else []
+
+
+def _es_inicio_bloque_semana(filas, idx):
+    if not _contiene_semana(filas[idx]):
+        return False
+    no_vacias_vistas = 0
+    for j in range(idx, len(filas)):
+        if j > idx and _contiene_semana(filas[j]):
+            return False
+        if _detectar_encabezado_dias(filas[j]):
+            return True
+        if j > idx and any(c and c.strip() for c in filas[j]):
+            no_vacias_vistas += 1
+            if no_vacias_vistas > 5:
+                return False
+    return False
+
+
+def _detectar_columna_horario(filas_bloque, idx_encabezado, primer_col_dia):
+    if primer_col_dia <= 1:
+        return 0
+    conteos = {c: 0 for c in range(primer_col_dia)}
+    for fila in filas_bloque[idx_encabezado + 1:]:
+        for c in range(primer_col_dia):
+            if c < len(fila) and _es_horario_valido(fila[c]):
+                conteos[c] += 1
+    mejor_col = max(conteos, key=lambda c: conteos[c])
+    return mejor_col if conteos[mejor_col] > 0 else 0
+
+
+def _parsear_bloque_semanal(filas_bloque):
+    if not filas_bloque:
+        return None
+    titulo = _extraer_titulo_semana(filas_bloque[0])
+
+    idx_encabezado = None
+    dias = []
+    for i, fila in enumerate(filas_bloque):
+        detectados = _detectar_encabezado_dias(fila)
+        if detectados:
+            idx_encabezado = i
+            dias = detectados
+            break
+
+    if idx_encabezado is None or not dias:
+        return None
+
+    primer_col_dia = min(d[0] for d in dias)
+    col_horario = _detectar_columna_horario(filas_bloque, idx_encabezado, primer_col_dia)
+
+    inicio_datos = idx_encabezado + 1
+    # Si la fila inmediatamente debajo de los días contiene solo fechas (ej. 01/12, 02/12),
+    # enriquecemos la etiqueta del día y la salteamos como fila de turnos.
+    if inicio_datos < len(filas_bloque):
+        fila_posible_fechas = filas_bloque[inicio_datos]
+        celda_h = fila_posible_fechas[col_horario].strip() if col_horario < len(fila_posible_fechas) else ""
+        if not _es_horario_valido(celda_h):
+            fechas_encontradas = 0
+            dias_actualizados = []
+            for col_idx, nombre, etiqueta in dias:
+                val = fila_posible_fechas[col_idx].strip() if col_idx < len(fila_posible_fechas) else ""
+                if _RE_FECHA_SOLA.match(val):
+                    fechas_encontradas += 1
+                    nueva_etiqueta = etiqueta if val in etiqueta else f"{nombre} {val}"
+                    dias_actualizados.append((col_idx, nombre, nueva_etiqueta))
+                else:
+                    dias_actualizados.append((col_idx, nombre, etiqueta))
+            if fechas_encontradas >= 2:
+                dias = dias_actualizados
+                inicio_datos += 1
+
+    franjas_raw = []
+    franja_actual = None
+
+    for fila in filas_bloque[inicio_datos:]:
+        celda_horario = fila[col_horario].strip() if col_horario < len(fila) else ""
+
+        if celda_horario and _es_horario_valido(celda_horario):
+            if (
+                franja_actual is not None
+                and _normalizar_texto(celda_horario) == _normalizar_texto(franja_actual["horario"])
+                and len(franja_actual["filas"]) < 2
+            ):
+                franja_actual["filas"].append(fila)
+            else:
+                franja_actual = {"horario": celda_horario, "filas": [fila]}
+                franjas_raw.append(franja_actual)
+        elif not celda_horario:
+            if franja_actual is not None and len(franja_actual["filas"]) < 2:
+                franja_actual["filas"].append(fila)
+        else:
+            franja_actual = None
+
+    if not franjas_raw:
+        return None
+
+    franjas_procesadas = []
+    for franja in franjas_raw:
+        horario = franja["horario"]
+        filas_canchas = franja["filas"][:2]
+        while len(filas_canchas) < 2:
+            filas_canchas.append([])
+
+        celdas = []
+        for col_idx, _nombre_dia, etiqueta_dia in dias:
+            libres = 0
+            for fila_cancha in filas_canchas:
+                valor = fila_cancha[col_idx] if col_idx < len(fila_cancha) else ""
+                if _es_celda_libre(valor):
+                    libres += 1
+
+            wa_url = None
+            if libres > 0:
+                mensaje = (
+                    f"Hola! Quiero reservar una cancha para el {etiqueta_dia} "
+                    f"en el horario {horario} ({titulo})."
+                )
+                wa_url = f"https://wa.me/{WHATSAPP_CLUB}?text={urllib.parse.quote(mensaje)}"
+
+            celdas.append({
+                "libres": libres,
+                "wa_url": wa_url,
+            })
+
+        franjas_procesadas.append({
+            "horario": horario,
+            "celdas": celdas,
+        })
+
+    return {
+        "titulo": titulo,
+        "dias": [{"nombre": nombre, "etiqueta": etiqueta} for _idx, nombre, etiqueta in dias],
+        "franjas": franjas_procesadas,
+    }
+
+
+def _parsear_csv_turnos(contenido_csv):
+    lector = csv.reader(io.StringIO(contenido_csv))
+    filas = list(lector)
+    if not filas:
+        return []
+
+    indices_inicio = [i for i in range(len(filas)) if _es_inicio_bloque_semana(filas, i)]
+    if not indices_inicio:
+        return []
+
+    bloques = []
+    for pos, inicio in enumerate(indices_inicio):
+        fin = indices_inicio[pos + 1] if pos + 1 < len(indices_inicio) else len(filas)
+        bloque = _parsear_bloque_semanal(filas[inicio:fin])
+        if bloque:
+            bloques.append(bloque)
+
+    if not bloques:
+        return []
+
+    semanas = []
+    if len(bloques) >= 2:
+        esta = bloques[-2]
+        esta["id"] = "esta-semana"
+        esta["etiqueta"] = "Esta semana"
+        proxima = bloques[-1]
+        proxima["id"] = "proxima-semana"
+        proxima["etiqueta"] = "Próxima semana (Anticipados)"
+        semanas = [esta, proxima]
+    else:
+        unica = bloques[0]
+        unica["id"] = "esta-semana"
+        unica["etiqueta"] = "Esta semana"
+        semanas = [unica]
+
+    return semanas
+
+
+def obtener_semanas_turnos():
+    csv_url = (os.environ.get("TURNOS_CSV_URL") or "").strip()
+    if not csv_url:
+        return [], "La grilla de turnos online no está disponible en este momento."
+
+    ahora = time.time()
+    if (
+        _cache_turnos["semanas"] is not None
+        and _cache_turnos["url"] == csv_url
+        and (ahora - _cache_turnos["timestamp"]) < CACHE_TURNOS_TTL
+    ):
+        if not _cache_turnos["semanas"]:
+            return [], "No se encontraron horarios publicados por el momento."
+        return _cache_turnos["semanas"], None
+
+    try:
+        req = urllib.request.Request(csv_url, headers={"User-Agent": "PadelPerezWeb/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as respuesta:
+            contenido_csv = respuesta.read().decode("utf-8-sig", errors="replace")
+        semanas = _parsear_csv_turnos(contenido_csv)
+    except Exception as e:
+        print("Error al cargar CSV de turnos:", e)
+        return [], "No pudimos actualizar la disponibilidad en este momento. Probá recargar en unos segundos o consultanos por WhatsApp."
+
+    _cache_turnos["timestamp"] = ahora
+    _cache_turnos["url"] = csv_url
+    _cache_turnos["semanas"] = semanas
+
+    if not semanas:
+        return [], "No se encontraron horarios publicados por el momento."
+
+    return semanas, None
 
 @app.template_filter('precio_efectivo')
 def precio_efectivo(precio_str, descuento):
@@ -49,6 +341,16 @@ def inicio():
     sponsors_guardados = cursor.fetchall()
     conexion.close()
     return render_template('index.html', torneos=torneos_guardados, sponsors=sponsors_guardados)
+
+@app.route('/turnos')
+def pagina_turnos():
+    semanas, error_turnos = obtener_semanas_turnos()
+    return render_template(
+        'turnos.html',
+        semanas=semanas,
+        error_turnos=error_turnos,
+        whatsapp_club=WHATSAPP_CLUB,
+    )
 
 @app.route('/salon_fama')
 def salon_fama():
