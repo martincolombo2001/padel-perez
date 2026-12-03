@@ -199,6 +199,13 @@ def _parsear_bloque_semanal(filas_bloque):
     franjas_procesadas = []
     for franja in franjas_raw:
         horario = franja["horario"]
+        match_hora = re.search(r'(\d{1,2}):(\d{2})', horario)
+        if match_hora:
+            hora_inicio = int(match_hora.group(1))
+            minuto_inicio = int(match_hora.group(2))
+            if hora_inicio * 60 + minuto_inicio < 810:
+                continue
+
         filas_canchas = franja["filas"][:2]
         while len(filas_canchas) < 2:
             filas_canchas.append([])
@@ -228,6 +235,9 @@ def _parsear_bloque_semanal(filas_bloque):
             "horario": horario,
             "celdas": celdas,
         })
+
+    if not franjas_procesadas:
+        return None
 
     return {
         "titulo": titulo,

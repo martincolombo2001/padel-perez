@@ -146,6 +146,50 @@
             display: block;
         }
 
+        .banner-manana {
+            background-color: #ffffff;
+            border: 1px solid #dbe3ee;
+            border-left: 4px solid #93b625;
+            border-radius: 10px;
+            padding: 12px 18px;
+            margin-bottom: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            box-shadow: 0 2px 10px rgba(0, 9, 50, 0.04);
+        }
+
+        .banner-manana-texto {
+            color: #000932;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.4;
+        }
+
+        .banner-manana-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #93b625;
+            color: #000932;
+            padding: 7px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+        }
+
+        .banner-manana-btn:hover {
+            background-color: #000932;
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
         .tarjeta-grilla {
             background-color: white;
             border-radius: 14px;
@@ -409,6 +453,22 @@
                 font-size: 14px;
             }
 
+            .banner-manana {
+                padding: 11px 14px;
+                gap: 8px;
+                justify-content: center;
+                text-align: center;
+            }
+
+            .banner-manana-texto {
+                font-size: 13px;
+            }
+
+            .banner-manana-btn {
+                padding: 6px 13px;
+                font-size: 12px;
+            }
+
             .cabecera-semana {
                 padding: 14px 16px;
             }
@@ -476,6 +536,18 @@
                     {% endfor %}
                 </div>
             {% endif %}
+
+            <div class="banner-manana">
+                <span class="banner-manana-texto">¿Buscás turnos por la mañana o clases de pádel?</span>
+                <a
+                    href="https://wa.me/{{ whatsapp_club }}?text=Hola!%20Quer%C3%ADa%20consultar%20por%20horarios%20disponibles%20a%20la%20ma%C3%B1ana%20o%20clases%20de%20p%C3%A1del."
+                    target="_blank"
+                    rel="noopener"
+                    class="banner-manana-btn"
+                >
+                    Consultar por WhatsApp
+                </a>
+            </div>
 
             {% for semana in semanas %}
                 <section id="panel-{{ semana.id }}" class="panel-semana {% if loop.first %}activa{% endif %}" role="tabpanel">
